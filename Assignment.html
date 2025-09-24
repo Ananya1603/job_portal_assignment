@@ -1,0 +1,561 @@
+<!-- Save this as index.html and open in a browser (or paste into CodeSandbox -> Static -> index.html) -->
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Job Portal — Assignment</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root{
+      --bg: #efe9e2; /* requested professional color */
+      --card: #fff;
+      --muted: #6b7280;
+      --accent: #2563eb;
+      --accent-2: #2980b9;
+      --success: #10b981;
+      --danger: #ef4444;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: Inter, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background:var(--bg);
+      color:#111;
+      padding:18px;
+    }
+    .container{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:1fr 360px;gap:20px;}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    .card{background:var(--card);border-radius:10px;padding:16px;box-shadow:0 6px 18px rgba(16,24,40,0.06);}
+    .controls{display:flex;gap:10px;flex-wrap:wrap}
+    button{background:var(--accent);color:white;border:0;padding:8px 12px;border-radius:8px;cursor:pointer}
+    button.ghost{background:transparent;color:var(--accent);border:1px solid rgba(37,99,235,0.15)}
+    input,select,textarea{padding:8px;border-radius:8px;border:1px solid #e6eef8;width:100%;box-sizing:border-box}
+    .jobs-list{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+    .job-item{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+    .job-left{flex:1}
+    .job-meta{font-size:12px;color:var(--muted)}
+    .small{font-size:13px;color:var(--muted)}
+    .actions{display:flex;gap:8px}
+    .apply-btn{background:var(--success);color:white;border-radius:8px;padding:6px 10px}
+    .danger{background:var(--danger)}
+    .form-row{display:flex;gap:10px}
+    .form-row > *{flex:1}
+    .badge{background:#eef2ff;color:#3730a3;padding:6px 8px;border-radius:999px;font-size:12px}
+    .muted{color:var(--muted)}
+    .list-empty{text-align:center;color:var(--muted);padding:20px}
+    .role-toggle{display:flex;gap:8px;align-items:center}
+    .jobs-filter{display:flex;gap:8px;align-items:center}
+    .app-list{max-height:260px;overflow:auto;margin-top:8px;display:flex;flex-direction:column;gap:8px}
+    .title-row{display:flex;gap:10px;align-items:center}
+    .pill{display:inline-block;padding:4px 8px;border-radius:999px;background:#fff;font-size:12px;border:1px solid #eee;color:var(--muted)}
+    .badge-new{background:#10b981;color:white;padding:4px 8px;border-radius:999px;font-size:12px;margin-left:8px}
+    .deadline-expired{background:#ef4444;color:white;padding:4px 8px;border-radius:8px;font-size:12px}
+    .deadline-soon{background:#f59e0b;color:white;padding:4px 8px;border-radius:8px;font-size:12px}
+    footer{margin-top:18px;color:var(--muted);font-size:13px}
+    .muted-block{color:var(--muted);font-size:13px;margin-top:8px}
+    @media(max-width:980px){.container{grid-template-columns:1fr;}}
+    /* modal */
+    .modal-backdrop{position:fixed;left:0;right:0;top:0;bottom:0;background:rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;z-index:2000}
+    .modal{width: min(740px, 94%); background:white;border-radius:10px;padding:18px;box-shadow:0 12px 40px rgba(2,6,23,0.4)}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div>
+      <header>
+        <div>
+          <h1>Job Portal — Assignment</h1>
+          <div class="muted">Data source: <code>https://jsonfakery.com/jobs</code></div>
+        </div>
+        <div class="role-toggle">
+          <label class="muted">Role</label>
+          <select id="roleSelector">
+            <option value="jobseeker">Job Seeker</option>
+            <option value="recruiter">Recruiter</option>
+          </select>
+        </div>
+      </header>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div class="controls" style="align-items:center">
+            <input id="searchInput" placeholder="Search title, company, type" style="width:320px"/>
+            <select id="typeFilter" title="Filter by type">
+              <option value="">All types</option>
+              <option>Full-time</option>
+              <option>Part-time</option>
+              <option>Contract</option>
+              <option>Internship</option>
+              <option>Remote Developer</option>
+            </select>
+            <select id="sortSelect" title="Sort">
+              <option value="date_desc">Date: New → Old</option>
+              <option value="date_asc">Date: Old → New</option>
+              <option value="title_asc">Title A → Z</option>
+              <option value="title_desc">Title Z → A</option>
+            </select>
+          </div>
+
+          <div>
+            <button id="refreshBtn" class="ghost">Refresh</button>
+            <button id="newJobBtn">+ New Job</button>
+          </div>
+        </div>
+
+        <div id="jobsContainer" class="jobs-list" aria-live="polite"></div>
+        <div id="jobsEmpty" class="list-empty" style="display:none">No jobs found.</div>
+      </div>
+    </div>
+
+    <aside>
+      <div class="card" id="sideCard">
+        <h3 id="sideTitle">Job Details</h3>
+        <div id="detailsArea" class="muted">
+          Select a job to view details.
+        </div>
+
+        <hr style="margin:12px 0" />
+
+        <div id="formArea" style="display:none">
+          <h4 id="formTitle">Add / Edit Job</h4>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <input id="jobTitle" placeholder="Job title" />
+            <input id="jobCompany" placeholder="Company" />
+            <div class="form-row">
+              <input id="jobType" placeholder="Type (e.g. Full-time)" />
+              <input id="jobLocation" placeholder="Location" />
+            </div>
+            <input id="jobSalary" placeholder="Salary (optional, e.g. 50000-80000)" />
+            <input id="jobDeadline" type="date" />
+            <textarea id="jobDesc" rows="6" placeholder="Job description"></textarea>
+            <div style="display:flex;gap:8px">
+              <button id="saveJobBtn">Save</button>
+              <button id="cancelJobBtn" class="ghost">Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="applicationsArea" style="margin-top:12px">
+          <h4>My Applications (<span id="appCount">0</span>)</h4>
+          <div id="appsList" class="app-list muted">
+            No applications yet.
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <footer>
+    Built for assignment — uses the dummy jobs API. Data and edits persist locally in your browser.
+  </footer>
+
+  <!-- All JavaScript (complete) -->
+  <script>
+  /*******************************
+   * Job Portal — Complete Script
+   * - Loads API: https://jsonfakery.com/jobs
+   * - Full CRUD (create/update/delete) for Recruiter
+   * - Job Seeker can view and apply (applications saved locally)
+   * - Search / Filter (type) / Sort (date/title)
+   * - Details modal, deadline countdown, "New" badge
+   *******************************/
+
+  (function(){
+    const API = 'https://jsonfakery.com/jobs';
+    const LS_KEY = 'jobportal_state_v2';
+
+    // DOM refs
+    const roleSelector = document.getElementById('roleSelector');
+    const jobsContainer = document.getElementById('jobsContainer');
+    const jobsEmpty = document.getElementById('jobsEmpty');
+    const searchInput = document.getElementById('searchInput');
+    const typeFilter = document.getElementById('typeFilter');
+    const sortSelect = document.getElementById('sortSelect');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const newJobBtn = document.getElementById('newJobBtn');
+
+    // side area refs
+    const detailsArea = document.getElementById('detailsArea');
+    const formArea = document.getElementById('formArea');
+    const jobTitle = document.getElementById('jobTitle');
+    const jobCompany = document.getElementById('jobCompany');
+    const jobType = document.getElementById('jobType');
+    const jobLocation = document.getElementById('jobLocation');
+    const jobSalary = document.getElementById('jobSalary');
+    const jobDeadline = document.getElementById('jobDeadline');
+    const jobDesc = document.getElementById('jobDesc');
+    const saveJobBtn = document.getElementById('saveJobBtn');
+    const cancelJobBtn = document.getElementById('cancelJobBtn');
+
+    const appsList = document.getElementById('appsList');
+    const appCountEl = document.getElementById('appCount');
+
+    // state
+    let jobs = [];
+    let applications = [];
+    let selectedJob = null;
+    let editingId = null;
+
+    // util helpers
+    function uid(){ return Math.random().toString(36).slice(2,9); }
+    function safeParse(json){ try{return JSON.parse(json);}catch(e){return null;} }
+    function saveState(){ localStorage.setItem(LS_KEY, JSON.stringify({jobs, applications, role: roleSelector.value})); }
+    function loadState(){
+      const raw = safeParse(localStorage.getItem(LS_KEY));
+      if(raw){
+        jobs = raw.jobs || [];
+        applications = raw.applications || [];
+        if(raw.role) roleSelector.value = raw.role;
+      }
+    }
+    function safeDateFromString(s){
+      if(!s) return null;
+      const d = new Date(s);
+      if(!isNaN(d)) return d;
+      return null;
+    }
+    function daysUntilIso(iso){
+      const d = safeDateFromString(iso);
+      if(!d) return null;
+      const ms = d.getTime() - Date.now();
+      return Math.ceil(ms/(1000*60*60*24));
+    }
+    function isNewJob(createdIso){
+      try{
+        const created = new Date(createdIso);
+        return (Date.now() - created.getTime()) < 7*24*60*60*1000;
+      }catch(e){return false;}
+    }
+    function formatDate(iso){
+      if(!iso) return '';
+      const d = new Date(iso);
+      return d.toLocaleDateString();
+    }
+
+    // Normalization for jsonfakery fields to our model:
+    function normalizeApiJob(j){
+      // jsonfakery has keys like: id, title, description, company, location, salary_from, salary_to, employment_type, application_deadline, qualifications, created_at, updated_at
+      const created = j.created_at ? safeDateFromString(j.created_at) : (new Date());
+      const deadlineRaw = j.application_deadline || j.deadline || '';
+      const deadlineDate = safeDateFromString(deadlineRaw);
+      const salary = (j.salary_from || j.salary_to) ? `${j.salary_from || ''}${j.salary_from && j.salary_to ? ' - ' : ''}${j.salary_to || ''}` : '';
+      const qual = (() => {
+        try { return j.qualifications ? JSON.parse(j.qualifications) : []; } catch(e) { return []; }
+      })();
+      return {
+        id: j.id || uid(),
+        title: j.title || j.role || 'Untitled',
+        company: j.company || j.company_name || 'Unknown',
+        type: j.employment_type || j.employment_type || j.employment_type || 'Full-time',
+        location: j.location || 'Remote',
+        salary: salary,
+        deadline: deadlineDate ? deadlineDate.toISOString().slice(0,10) : '',
+        description: j.description || j.summary || '',
+        qualifications: qual,
+        createdAt: created.toISOString(),
+        _raw: j
+      };
+    }
+
+    // Load from remote API
+    async function fetchRemoteJobs(){
+      try{
+        const res = await fetch(API);
+        if(!res.ok) throw new Error('fetch failed');
+        const data = await res.json();
+        if(!Array.isArray(data)) {
+          // some APIs return {data: [...]}
+          if(Array.isArray(data.data)) {
+            data = data.data;
+          } else {
+            console.warn('Unexpected API shape', data);
+            return;
+          }
+        }
+        const normalized = data.map(normalizeApiJob);
+        // if local non-empty, merge: keep local edits and append remote ones that aren't present
+        const local = jobs || [];
+        if(!local || local.length === 0){
+          jobs = normalized;
+        } else {
+          const localIds = new Set(local.map(j=>j.id));
+          const toAdd = normalized.filter(n => !localIds.has(n.id));
+          if(toAdd.length) jobs = [...local, ...toAdd];
+          else jobs = local;
+        }
+        saveState();
+        renderJobs();
+      }catch(err){
+        console.warn('Could not load remote jobs',err);
+        renderJobs(); // show local if any
+      }
+    }
+
+    // Render job list
+    function renderJobs(){
+      jobsContainer.innerHTML = '';
+      const q = (searchInput.value || '').toLowerCase().trim();
+      let out = jobs.slice();
+
+      // Filter
+      if(typeFilter.value) out = out.filter(j => (j.type || '').toLowerCase().includes(typeFilter.value.toLowerCase()));
+
+      // Search
+      if(q) out = out.filter(j => ((j.title||'')+ ' ' + (j.company||'') + ' ' + (j.type||'')).toLowerCase().includes(q));
+
+      // Sort
+      if(sortSelect.value === 'date_desc') out.sort((a,b)=> new Date(b.createdAt)-new Date(a.createdAt));
+      if(sortSelect.value === 'date_asc') out.sort((a,b)=> new Date(a.createdAt)-new Date(b.createdAt));
+      if(sortSelect.value === 'title_asc') out.sort((a,b)=> (a.title||'').localeCompare(b.title||''));
+      if(sortSelect.value === 'title_desc') out.sort((a,b)=> (b.title||'').localeCompare(a.title||''));
+
+      if(out.length === 0){
+        jobsEmpty.style.display = 'block';
+        return;
+      } else jobsEmpty.style.display = 'none';
+
+      out.forEach(j => {
+        const item = document.createElement('div');
+        item.className = 'job-item card';
+        const isNew = isNewJob(j.createdAt);
+        const daysLeft = j.deadline ? daysUntilIso(j.deadline) : null;
+        const deadlineHtml = j.deadline ? (daysLeft < 0 ? `<span class="deadline-expired">Deadline passed</span>` : (daysLeft <= 3 ? `<span class="deadline-soon">${daysLeft}d left</span>` : `<span class="pill">Due ${formatDate(j.deadline)}</span>`)) : '';
+        item.innerHTML = `
+          <div class="job-left">
+            <div class="title-row">
+              <div>
+                <strong>${escapeHtml(j.title)}</strong>
+                <div class="job-meta">${escapeHtml(j.company)} • ${escapeHtml(j.location)}</div>
+              </div>
+              ${isNew? '<span class="badge-new">New</span>':''}
+            </div>
+            <div class="small muted" style="margin-top:8px">${(j.description||'').slice(0,140)}${(j.description||'').length>140?'...':''}</div>
+            <div style="margin-top:6px">${deadlineHtml} ${j.salary? `<span class="pill">Salary: ${escapeHtml(j.salary)}</span>` : ''}</div>
+            <div class="small muted" style="margin-top:6px">Posted: ${formatDate(j.createdAt)}</div>
+          </div>
+        `;
+        const right = document.createElement('div');
+        right.style.display='flex';
+        right.style.flexDirection='column';
+        right.style.alignItems='flex-end';
+        right.style.gap='8px';
+        // actions container
+        const actions = document.createElement('div');
+        actions.className = 'actions';
+        // View button
+        const viewBtn = document.createElement('button'); viewBtn.className='ghost'; viewBtn.textContent='View';
+        viewBtn.onclick = (e)=> { e.stopPropagation(); openDetails(j.id); };
+        actions.appendChild(viewBtn);
+
+        if(roleSelector.value === 'jobseeker'){
+          const appBtn = document.createElement('button');
+          appBtn.className='apply-btn';
+          const already = applications.find(a=>a.jobId===j.id);
+          appBtn.textContent = already ? 'Applied' : 'Apply';
+          appBtn.disabled = !!already;
+          appBtn.onclick = (e)=> { e.stopPropagation(); applyToJob(j.id); };
+          actions.appendChild(appBtn);
+        } else {
+          const editBtn = document.createElement('button'); editBtn.textContent='Edit';
+          editBtn.onclick = (e)=> { e.stopPropagation(); startEditJob(j.id); };
+          const delBtn = document.createElement('button'); delBtn.className='danger'; delBtn.textContent='Delete';
+          delBtn.onclick = (e)=> { e.stopPropagation(); if(confirm('Delete job?')){ jobs = jobs.filter(x=>x.id!==j.id); saveState(); renderJobs(); } };
+          actions.appendChild(editBtn); actions.appendChild(delBtn);
+        }
+        right.appendChild(actions);
+        item.appendChild(right);
+        item.onclick = ()=> setSelectedJob(j.id);
+        jobsContainer.appendChild(item);
+      });
+    }
+
+    // set selected for side panel (details)
+    function setSelectedJob(id){
+      selectedJob = jobs.find(x=>x.id===id);
+      renderDetails();
+    }
+    function renderDetails(){
+      const det = detailsArea;
+      if(!selectedJob){ det.innerHTML = '<div class="muted">Select a job to view details.</div>'; return; }
+      const j = selectedJob;
+      const qualHtml = (j.qualifications && j.qualifications.length) ? `<strong>Qualifications</strong><ul>${j.qualifications.map(q=>`<li>${escapeHtml(q)}</li>`).join('')}</ul>` : '';
+      det.innerHTML = `
+        <h3 style="margin:2px 0">${escapeHtml(j.title)}</h3>
+        <div class="job-meta">${escapeHtml(j.company)} • <span class="badge">${escapeHtml(j.type)}</span> • ${escapeHtml(j.location)}</div>
+        <p style="margin-top:10px">${escapeHtml(j.description || '<No description provided>')}</p>
+        ${j.salary ? `<div class="small muted">Salary: ${escapeHtml(j.salary)}</div>` : ''}
+        ${j.deadline ? `<div class="small muted">Deadline: ${escapeHtml(j.deadline)}</div>` : ''}
+        <div class="muted-block">Posted: ${formatDate(j.createdAt)}</div>
+      `;
+      // actions at bottom of details
+      const actionsDiv = document.createElement('div'); actionsDiv.style.marginTop='10px';
+      if(roleSelector.value === 'jobseeker'){
+        const applyBtn = document.createElement('button'); applyBtn.className='apply-btn'; applyBtn.textContent = applications.find(a=>a.jobId===j.id)? 'Applied':'Apply';
+        applyBtn.disabled = !!applications.find(a=>a.jobId===j.id);
+        applyBtn.onclick = ()=> applyToJob(j.id);
+        actionsDiv.appendChild(applyBtn);
+      } else {
+        const editBtn = document.createElement('button'); editBtn.textContent='Edit'; editBtn.onclick = ()=> startEditJob(j.id);
+        const delBtn = document.createElement('button'); delBtn.className='danger'; delBtn.textContent='Delete'; delBtn.onclick = ()=> { if(confirm('Delete job?')){ jobs = jobs.filter(x=>x.id!==j.id); saveState(); renderJobs(); renderDetails(); } };
+        actionsDiv.appendChild(editBtn); actionsDiv.appendChild(delBtn);
+      }
+      det.appendChild(actionsDiv);
+    }
+
+    // open modal-style details (full)
+    function openDetails(id){
+      const j = jobs.find(x=>x.id===id);
+      if(!j) return alert('Job not found');
+      // create modal
+      const backdrop = document.createElement('div'); backdrop.className='modal-backdrop';
+      const box = document.createElement('div'); box.className='modal';
+      box.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <h3 style="margin:0">${escapeHtml(j.title)}</h3>
+            <div class="muted">${escapeHtml(j.company)} • ${escapeHtml(j.type)} • ${escapeHtml(j.location)}</div>
+          </div>
+          <div class="muted">${j.deadline? 'Deadline: '+escapeHtml(j.deadline):''}</div>
+        </div>
+        <div style="margin-top:12px">${escapeHtml(j.description)}</div>
+        ${j.qualifications && j.qualifications.length? `<div style="margin-top:12px"><strong>Qualifications</strong><ul>${j.qualifications.map(q=>`<li>${escapeHtml(q)}</li>`).join('')}</ul></div>` : ''}
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+          <button id="modal-close" class="ghost">Close</button>
+          ${roleSelector.value === 'jobseeker' ? `<button id="modal-apply" class="apply-btn">${applications.find(a=>a.jobId===j.id)? 'Applied':'Apply'}</button>` : `<button id="modal-edit" class="ghost">Edit</button><button id="modal-delete" class="danger">Delete</button>`}
+        </div>
+      `;
+      backdrop.appendChild(box);
+      document.body.appendChild(backdrop);
+
+      document.getElementById('modal-close').onclick = ()=> backdrop.remove();
+      if(roleSelector.value === 'jobseeker'){
+        const appBtn = document.getElementById('modal-apply');
+        appBtn.onclick = ()=> { applyToJob(j.id); backdrop.remove(); };
+      } else {
+        document.getElementById('modal-edit').onclick = ()=> { backdrop.remove(); startEditJob(j.id); };
+        document.getElementById('modal-delete').onclick = ()=> { if(confirm('Delete job?')){ jobs = jobs.filter(x=>x.id!==j.id); saveState(); renderJobs(); backdrop.remove(); } };
+      }
+    }
+
+    // applications rendering & actions
+    function renderApplications(){
+      appsList.innerHTML = '';
+      if(!applications || applications.length === 0){
+        appsList.textContent = 'No applications yet.';
+      } else {
+        applications.forEach(a => {
+          const job = jobs.find(j=>j.id===a.jobId);
+          const el = document.createElement('div'); el.className='card';
+          el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center">
+            <div><strong>${escapeHtml(job ? job.title : 'Deleted job')}</strong><div class="small muted">${escapeHtml(job ? job.company : '')}</div></div>
+            <div class="small muted">${new Date(a.appliedAt).toLocaleString()}</div>
+          </div>`;
+          appsList.appendChild(el);
+        });
+      }
+      appCountEl.textContent = applications.length;
+    }
+
+    function applyToJob(jobId){
+      if(roleSelector.value !== 'jobseeker'){ alert('Switch to Job Seeker to apply'); return; }
+      if(applications.find(a=>a.jobId===jobId)){ alert('Already applied'); return; }
+      applications.unshift({jobId, appliedAt: new Date().toISOString()});
+      saveState();
+      renderApplications();
+      renderJobs();
+      toast('Application submitted');
+    }
+
+    // create/edit form handling
+    function startEditJob(jobId){
+      const j = jobs.find(x=>x.id===jobId);
+      if(!j) return alert('Not found');
+      editingId = jobId;
+      jobTitle.value = j.title||'';
+      jobCompany.value = j.company||'';
+      jobType.value = j.type||'';
+      jobLocation.value = j.location||'';
+      jobSalary.value = j.salary||'';
+      jobDeadline.value = j.deadline||'';
+      jobDesc.value = j.description||'';
+      formArea.style.display = 'block';
+      document.getElementById('sideTitle').textContent = 'Edit job';
+      jobTitle.focus();
+    }
+
+    function clearForm(){
+      editingId = null;
+      jobTitle.value=''; jobCompany.value=''; jobType.value=''; jobLocation.value=''; jobSalary.value=''; jobDeadline.value=''; jobDesc.value='';
+      document.getElementById('sideTitle').textContent = 'Job Details';
+    }
+
+    saveJobBtn.onclick = ()=>{
+      const title = jobTitle.value.trim(); const company = jobCompany.value.trim();
+      if(!title || !company) { alert('Please fill title and company'); return; }
+      const payload = {
+        id: editingId || uid(),
+        title, company,
+        type: jobType.value || 'Full-time',
+        location: jobLocation.value || 'Remote',
+        salary: jobSalary.value || '',
+        deadline: jobDeadline.value || '',
+        description: jobDesc.value || '',
+        qualifications: [], // new jobs: none
+        createdAt: editingId ? (jobs.find(j=>j.id===editingId).createdAt || new Date().toISOString()) : new Date().toISOString()
+      };
+      if(editingId){
+        jobs = jobs.map(j => j.id === editingId ? {...j, ...payload} : j);
+        toast('Job updated');
+      } else {
+        jobs.unshift(payload);
+        toast('Job created');
+      }
+      saveState();
+      formArea.style.display = 'none';
+      clearForm();
+      renderJobs();
+    };
+    cancelJobBtn.onclick = ()=> { formArea.style.display = 'none'; clearForm(); };
+
+    // quick toast
+    function toast(msg, ms=1400){
+      const t = document.createElement('div'); t.textContent = msg;
+      Object.assign(t.style,{position:'fixed',right:'16px',bottom:'16px',background:'#111',color:'#fff',padding:'10px 12px',borderRadius:'8px',zIndex:3000});
+      document.body.appendChild(t); setTimeout(()=>t.remove(),ms);
+    }
+
+    // small sanitizer
+    function escapeHtml(s){ if(s===null||s===undefined)return ''; return String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'); }
+
+    // events
+    roleSelector.onchange = ()=> { renderJobs(); renderApplications(); formArea.style.display='none'; clearForm(); };
+    searchInput.oninput = ()=> renderJobs();
+    typeFilter.onchange = ()=> renderJobs();
+    sortSelect.onchange = ()=> renderJobs();
+    refreshBtn.onclick = ()=> fetchRemoteJobs();
+    newJobBtn.onclick = ()=> { clearForm(); formArea.style.display='block'; document.getElementById('sideTitle').textContent = 'Add job'; jobTitle.focus(); };
+
+    // boot
+    function boot(){
+      loadState();
+      // default UI visibility
+      if(roleSelector.value === 'recruiter') newJobBtn.style.display='inline-block'; else newJobBtn.style.display='none';
+      // if no local jobs, fetch API
+      if(!jobs || jobs.length === 0){
+        fetchRemoteJobs();
+      } else {
+        renderJobs();
+      }
+      renderApplications();
+    }
+
+    boot();
+
+    // expose small helpers for debugging (optional)
+    window._JP = { jobs, applications, saveState };
+
+  })();
+  </script>
+</body>
+</html>
